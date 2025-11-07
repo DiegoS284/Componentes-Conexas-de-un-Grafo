@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visualizador de Componentes Conexas y Matriz de Caminos</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js" id="MathJax-script" async></script>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            scroll-behavior: smooth;
+        }
+       .pivot-cell { 
+           background-color: #f59e0b; 
+           color: #111827; 
+           font-weight: bold; 
+           border: 2px solid #fcd34d; 
+        }
+       .source-row { background-color: #3b82f640;  }
+       .dest-row { background-color: #8b5cf640;  }
+       .processed-cell { 
+           background-color: #10b98160; 
+           color: #e5e7eb; 
+        }
+       .new-one {
+            animation: pulse-green 1.5s ease-out;
+            font-weight: bold;
+            color: #6ee7b7; 
+        }
+        @keyframes pulse-green {
+            0% { background-color: #10b981;  }
+            100% { background-color: transparent; }
+        }
+        .component-block-0 { border: 2px solid #3b82f6; }
+        .component-block-1 { border: 2px solid #10b981; }
+        .component-block-2 { border: 2px solid #ef4444; }
+        .component-block-3 { border: 2px solid #f59e0b; }
+        .component-block-4 { border: 2px solid #8b5cf6; }
+        .component-block-5 { border: 2px solid #ec4899; }
+
+        .graph-svg {
+            width: 100%;
+            max-width: 500px; 
+            margin: auto;
+            aspect-ratio: 1 / 1;
+        }
+        .graph-edge {
+            stroke: #6b7280; 
+            stroke-width: 1.5;
+            fill: none;
+        }
+        .graph-node {
+            stroke: #9ca3af; 
+            stroke-width: 2;
+        }
+        .graph-node-text {
+            fill: #ffffff;
+            font-size: 16px; 
+            font-weight: 500;
+            text-anchor: middle;
+            dominant-baseline: central;
+            pointer-events: none; 
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-200 min-h-screen flex flex-col items-center p-4 sm:p-6 lg:p-8">
+
+    <div class="w-full max-w-screen-2xl mx-auto">
+        <header class="text-center mb-8">
+            <h1 class="text-3xl sm:text-4xl font-bold text-white">Visualizador de Componentes Conexas y Matriz de Caminos</h1>
+            <p class="text-gray-400 mt-2">Una herramienta educativa para el análisis de grafos dirigidos según la metodología MA475.</p>
+        </header>
+
+        <main class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+             <aside class="lg:col-span-1 bg-gray-800 p-6 rounded-lg shadow-lg h-fit sticky top-8">
+                <div id="notification-banner" class="hidden bg-green-500 text-white text-sm font-bold px-4 py-2 rounded-md mb-4"></div>
+                <h2 class="text-2xl font-semibold mb-6 border-b border-gray-700 pb-3">Configuración y Control</h2>
+                
+                <div class="mb-6">
+                    <label for="node-count" class="block text-sm font-medium text-gray-300 mb-2">Número de Nodos (n)</label>
+                    <input type="number" id="node-count" min="6" max="12" value="6" class="w-full bg-gray-700 border border-gray-600 rounded-md px-3 py-2 text-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                    <p id="node-count-error" class="text-red-400 text-sm mt-1 hidden">El valor de n debe estar entre 6 y 12.</p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+                    <button id="random-graph-btn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-md transition-colors duration-200">Generar Grafo Aleatorio</button>
+                    <button id="manual-graph-btn" class="w-full bg-gray-600 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded-md transition-colors duration-200">Crear Grafo Manualmente</button>
+                </div>
+
+                <div id="manual-input-section" class="hidden mb-6">
+                    <h3 class="text-lg font-semibold mb-3">Añadir Aristas (Grafo Dirigido)</h3>
+                    <div class="flex gap-2 items-center">
+                        <input type="number" id="node-from" placeholder="Desde" class="w-full bg-gray-700 border border-gray-600 rounded-md px-3 py-2 text-white">
+                        <span class="text-gray-400">→</span>
+                        <input type="number" id="node-to" placeholder="Hasta" class="w-full bg-gray-700 border border-gray-600 rounded-md px-3 py-2 text-white">
+                        <button id="add-edge-btn" class="bg-emerald-600 hover:bg-emerald-700 text-white p-2 rounded-md">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd" /></svg>
+                        </button>
+                    </div>
+                    <p class="text-xs text-gray-400 mt-1">Nota: Las aristas son dirigidas. Para una conexión doble, añada la arista inversa.</p>
+                    <p id="edge-error" class="text-red-400 text-sm mt-1 hidden"></p>
+                    <div class="mt-4">
+                        <h4 class="font-semibold text-sm mb-2">Aristas Añadidas:</h4>
+                        <div id="edge-list" class="bg-gray-700 p-3 rounded-md min-h-[50px] text-gray-300 text-sm flex flex-wrap gap-2"></div>
+                    </div>
+                </div>
+
+                <button id="start-analysis-btn" disabled class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-md transition-all duration-200 disabled:bg-gray-500 disabled:cursor-not-allowed">
+                    Iniciar Análisis
+                </button>
+            </aside>
+
+            <section id="visualization-area" class="lg:col-span-2 space-y-8">
+                 <div id="placeholder-container" class="text-center py-20 bg-gray-800 rounded-lg shadow-lg h-full flex flex-col justify-center items-center">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="mx-auto h-24 w-24 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M17.982 18.725A7.488 7.488 0 0012 15.75a7.488 7.488 0 00-5.982 2.975m11.963 0a9 9 0 10-11.963 0m11.963 0A8.966 8.966 0 0112 21a8.966 8.966 0 01-5.982-2.275M15 9.75a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                    <h3 class="mt-4 text-2xl font-semibold text-white">Área de Visualización</h3>
+                    <p class="mt-2 text-gray-400">Configure un grafo en el panel de control para comenzar.</p>
+                </div>
+
+                <div id="results-container" class="hidden space-y-8">
+                    
+                    <div id="initial-graph-section" class="bg-gray-800 p-6 rounded-lg shadow-lg">
+                        <h2 class="text-2xl font-semibold mb-4 text-center">1. Grafo Inicial y Matriz de Caminos:</h2>
+                        <div id="graph-visualization-container" class="bg-gray-900 rounded-lg p-2 mb-6 border border-gray-700"></div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                           <div>
+                               <h3 class="font-semibold mb-2">Matriz de Adyacencia (A)</h3>
+                               <div id="adjacency-matrix-container" class="overflow-x-auto"></div>
+                           </div>
+                           <div>
+                               <h3 class="font-semibold mb-2">Matriz Inicial de Caminos:</h3>
+                               <div id="initial-path-matrix-container" class="overflow-x-auto"></div>
+                               <p class="text-sm text-gray-400 mt-2"><b>Paso 1:</b> Se agregan 1's a la diagonal principal.</p>
+                           </div>
+                        </div>
+                    </div>
+
+                    <div id="path-calculation-section" class="bg-gray-800 p-6 rounded-lg shadow-lg">
+                        <h2 class="text-2xl font-semibold mb-4">2. Cálculo de la Matriz de Caminos (Paso a Paso)</h2>
+                        <div id="path-matrix-steps-container" class="overflow-x-auto mb-4"></div>
+                        <div class="flex items-center justify-between mt-4 flex-wrap gap-4 bg-gray-900 p-4 rounded-md border border-gray-700">
+                            <div id="step-explanation" class="text-gray-300 flex-1 min-w-[250px] font-mono">Presione "Iniciar Análisis" para comenzar.</div>
+                            <button id="next-step-btn" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-md transition-colors duration-200 disabled:bg-gray-500 disabled:cursor-not-allowed">Siguiente Paso</button>
+                        </div>
+                    </div>
+
+                    <div id="final-matrix-section" class="hidden bg-gray-800 p-6 rounded-lg shadow-lg">
+                        <h2 class="text-2xl font-semibold mb-4">3. Matriz de Caminos Final y Reordenamiento</h2>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                            <div>
+                                <h3 class="font-semibold mb-2">Matriz de Caminos Final (P)</h3>
+                                <div id="final-path-matrix-container" class="overflow-x-auto"></div>
+                            </div>
+                            <div id="reorder-step-container" class="hidden">
+                                <h3 class="font-semibold mb-2">Paso 3: Ordenar Filas</h3>
+                                 <p class="text-sm text-gray-400 mb-2">Se ordena por # de 1's y luego por la posición del primer '1'.</p>
+                                <div id="sorted-rows-container" class="overflow-x-auto"></div>
+                            </div>
+                        </div>
+                         <div id="reordered-matrix-container-wrapper" class="hidden mt-6">
+                            <h3 class="font-semibold mb-2">Paso 4: Matriz Reordenada</h3>
+                             <p class="text-sm text-gray-400 mb-2">Se reordenan las columnas y se marcan los bloques de las componentes.</p>
+                            <div id="reordered-path-matrix-container" class="overflow-x-auto"></div>
+                        </div>
+                         <button id="reorder-btn" class="mt-6 bg-purple-600 hover:bg-purple-700 text-white font-bold py-2 px-6 rounded-md transition-colors duration-200">Ordenar Componentes</button>
+                    </div>
+
+                    <div id="components-results-section" class="hidden bg-gray-800 p-6 rounded-lg shadow-lg">
+                        <h2 class="text-2xl font-semibold mb-4">4. Resultados Finales</h2>
+                         <div id="components-graph-container" class="bg-gray-900 rounded-lg p-2 mb-6 border border-gray-700"></div>
+                        <div>
+                            <p class="text-lg">Número total de componentes conexas: <span id="components-count" class="font-bold text-green-400 text-2xl"></span></p>
+                            <div id="components-list" class="mt-4 space-y-2"></div>
+                        </div>
+                    </div>
+
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+
+            const appState = {
+                n: 0,
+                graphMode: 'config',
+                adjacencyMatrix: [],
+                edges: [],
+                pathMatrixInitial: [],
+                pathMatrixSteps: [],
+                currentStepIndex: -1,
+                finalPathMatrix: [],
+                reorderedMatrixInfo: null,
+                connectedComponents: [],
+            };
+
+            const nodeCountInput = document.getElementById('node-count');
+            const nodeCountError = document.getElementById('node-count-error');
+            const randomGraphBtn = document.getElementById('random-graph-btn');
+            const manualGraphBtn = document.getElementById('manual-graph-btn');
+            const manualInputSection = document.getElementById('manual-input-section');
+            const nodeFromInput = document.getElementById('node-from');
+            const nodeToInput = document.getElementById('node-to');
+            const addEdgeBtn = document.getElementById('add-edge-btn');
+            const edgeError = document.getElementById('edge-error');
+            const edgeList = document.getElementById('edge-list');
+            const startAnalysisBtn = document.getElementById('start-analysis-btn');
+            const resultsContainer = document.getElementById('results-container');
+            const placeholderContainer = document.getElementById('placeholder-container');
+            const adjacencyMatrixContainer = document.getElementById('adjacency-matrix-container');
+            const initialPathMatrixContainer = document.getElementById('initial-path-matrix-container');
+            const pathMatrixStepsContainer = document.getElementById('path-matrix-steps-container');
+            const stepExplanation = document.getElementById('step-explanation');
+            const nextStepBtn = document.getElementById('next-step-btn');
+            const finalMatrixSection = document.getElementById('final-matrix-section');
+            const finalPathMatrixContainer = document.getElementById('final-path-matrix-container');
+            const reorderBtn = document.getElementById('reorder-btn');
+            const reorderStepContainer = document.getElementById('reorder-step-container');
+            const sortedRowsContainer = document.getElementById('sorted-rows-container');
+            const reorderedMatrixContainerWrapper = document.getElementById('reordered-matrix-container-wrapper');
+            const reorderedPathMatrixContainer = document.getElementById('reordered-path-matrix-container');
+            const componentsResultsSection = document.getElementById('components-results-section');
+            const componentsCount = document.getElementById('components-count');
+            const componentsList = document.getElementById('components-list');
+            const graphVisualizationContainer = document.getElementById('graph-visualization-container');
+            const componentsGraphContainer = document.getElementById('components-graph-container');
+            const notificationBanner = document.getElementById('notification-banner');
+
+
+            function showNotification(message, duration = 3000) {
+                notificationBanner.textContent = message;
+                notificationBanner.classList.remove('hidden');
+                setTimeout(() => {
+                    notificationBanner.classList.add('hidden');
+                }, duration);
+            }
+
+            function validateNodeCount() {
+                const n = parseInt(nodeCountInput.value, 10);
+                if (n >= 6 && n <= 12) {
+                    nodeCountError.classList.add('hidden');
+                    return true;
+                } else {
+                    nodeCountError.classList.remove('hidden');
+                    return false;
+                }
+            }
+            
+            function resetState() {
+                Object.assign(appState, {
+                    n: 0,
+                    graphMode: 'config',
+                    adjacencyMatrix: [],
+                    edges: [],
+                    pathMatrixInitial: [],
+                    pathMatrixSteps: [],
+                    currentStepIndex: -1,
+                    finalPathMatrix: [],
+                    reorderedMatrixInfo: null,
+                    connectedComponents: [],
+                });
+                graphVisualizationContainer.innerHTML = '';
+                componentsGraphContainer.innerHTML = '';
+                updateUI();
+            }
+
+            function updateUI() {
+                const isAnalyzing = appState.graphMode === 'analyzing' || appState.graphMode === 'finished';
+                
+                resultsContainer.classList.toggle('hidden', !isAnalyzing);
+                placeholderContainer.classList.toggle('hidden', isAnalyzing);
+                manualInputSection.classList.toggle('hidden', appState.graphMode !== 'manualInput');
+                finalMatrixSection.classList.toggle('hidden', appState.currentStepIndex < appState.pathMatrixSteps.length - 1 || appState.pathMatrixSteps.length === 0);
+                reorderedMatrixContainerWrapper.classList.toggle('hidden', !appState.reorderedMatrixInfo);
+                reorderStepContainer.classList.toggle('hidden', !appState.reorderedMatrixInfo);
+                componentsResultsSection.classList.toggle('hidden', appState.connectedComponents.length === 0);
+                startAnalysisBtn.disabled = appState.adjacencyMatrix.length === 0;
+                nextStepBtn.disabled = !isAnalyzing || appState.currentStepIndex >= appState.pathMatrixSteps.length - 1;
+                reorderBtn.style.display = appState.reorderedMatrixInfo ? 'none' : 'inline-block';
+
+                if (appState.graphMode === 'config') {
+                    edgeList.innerHTML = '';
+                    stepExplanation.textContent = 'Configure un grafo para comenzar.';
+                }
+            }
+            
+
+            function generateRandomGraph() {
+                if (!validateNodeCount()) return;
+                resetState();
+                appState.n = parseInt(nodeCountInput.value, 10);
+                const matrix = Array.from({ length: appState.n }, () => Array(appState.n).fill(0));
+                
+                const numEdges = Math.floor(appState.n * (1.0 + Math.random()));
+
+                for (let k = 0; k < numEdges; k++) {
+                    let i = Math.floor(Math.random() * appState.n);
+                    let j = Math.floor(Math.random() * appState.n);
+                    if (i !== j) {
+                        matrix[i][j] = 1;
+                        if (Math.random() > 0.75) {
+                           matrix[j][i] = 1;
+                        }
+                    }
+                }
+
+                appState.adjacencyMatrix = matrix;
+                startAnalysisBtn.disabled = false;
+                updateUI();
+                showNotification('Grafo aleatorio generado. Presione "Iniciar Análisis".');
+            }
+
+            function setupManualGraph() {
+                if (!validateNodeCount()) return;
+                resetState();
+                appState.n = parseInt(nodeCountInput.value, 10);
+                appState.graphMode = 'manualInput';
+                appState.adjacencyMatrix = Array.from({ length: appState.n }, () => Array(appState.n).fill(0));
+                updateUI();
+            }
+
+            function handleAddEdge() {
+                const from = parseInt(nodeFromInput.value, 10);
+                const to = parseInt(nodeToInput.value, 10);
+                if (isNaN(from) || isNaN(to) || from < 1 || from > appState.n || to < 1 || to > appState.n) {
+                    edgeError.textContent = `Los nodos deben estar entre 1 y ${appState.n}.`;
+                    edgeError.classList.remove('hidden');
+                    return;
+                }
+                if (from === to) {
+                    edgeError.textContent = 'No se permiten bucles.';
+                    edgeError.classList.remove('hidden');
+                    return;
+                }
+                const edgeExists = appState.edges.some(e => e.from === from && e.to === to);
+                if (edgeExists) {
+                    edgeError.textContent = 'La arista ya existe.';
+                    edgeError.classList.remove('hidden');
+                    return;
+                }
+                edgeError.classList.add('hidden');
+                appState.edges.push({ from, to });
+                appState.adjacencyMatrix[from - 1][to - 1] = 1;
+                renderEdgeList();
+                nodeFromInput.value = '';
+                nodeToInput.value = '';
+                nodeFromInput.focus();
+                startAnalysisBtn.disabled = false;
+            }
+
+            function renderEdgeList() {
+                edgeList.innerHTML = '';
+                appState.edges.forEach(edge => {
+                    const edgeEl = document.createElement('span');
+                    edgeEl.className = 'bg-gray-600 px-2 py-1 rounded';
+                    edgeEl.textContent = `${edge.from} → ${edge.to}`;
+                    edgeList.appendChild(edgeEl);
+                });
+            }
+
+
+            function startAnalysis() {
+                appState.graphMode = 'analyzing';
+                appState.pathMatrixInitial = appState.adjacencyMatrix.map((row, i) =>
+                    row.map((val, j) => (i === j ? 1 : val))
+                );
+                calculatePathMatrixSteps();
+                renderMatrix(adjacencyMatrixContainer, appState.adjacencyMatrix);
+                renderMatrix(initialPathMatrixContainer, appState.pathMatrixInitial);
+                renderMatrix(pathMatrixStepsContainer, appState.pathMatrixInitial);
+                renderGraph(graphVisualizationContainer, appState.adjacencyMatrix);
+                stepExplanation.textContent = 'Matriz inicial $P_0$. Presione "Siguiente Paso" para comenzar.';
+                MathJax.typeset();
+                updateUI();
+            }
+            
+            function calculatePathMatrixSteps() {
+                let currentMatrix = JSON.parse(JSON.stringify(appState.pathMatrixInitial));
+                const steps = [];
+                let changedInPass = true;
+                while(changedInPass) {
+                    changedInPass = false;
+                    for (let i = 0; i < appState.n; i++) {
+                        for (let j = 0; j < appState.n; j++) {
+                             if (currentMatrix[i][j] === 1 && i !== j) {
+                                const sourceRow = currentMatrix[j];
+                                let newDestRow = [...currentMatrix[i]];
+                                let rowChangedInStep = false;
+                                for (let k = 0; k < appState.n; k++) {
+                                    if (sourceRow[k] === 1 && newDestRow[k] === 0) {
+                                        newDestRow[k] = 1;
+                                        rowChangedInStep = true;
+                                        changedInPass = true;
+                                    }
+                                }
+                                if (rowChangedInStep) {
+                                    const newMatrixState = JSON.parse(JSON.stringify(currentMatrix));
+                                    newMatrixState[i] = newDestRow;
+                                    steps.push({
+                                        pivot: [i, j],
+                                        sourceRowIndex: j,
+                                        destRowIndex: i,
+                                        matrixBefore: JSON.parse(JSON.stringify(currentMatrix)),
+                                        matrixAfter: newMatrixState,
+                                        explanation: `Pivote en (${i + 1},${j + 1}). Se copian los 1's de Fila ${j + 1} a Fila ${i + 1}.`
+                                    });
+                                    currentMatrix = newMatrixState;
+                                }
+                            }
+                        }
+                    }
+                }
+                appState.pathMatrixSteps = steps;
+                appState.finalPathMatrix = currentMatrix;
+                 if(steps.length === 0){
+                    stepExplanation.textContent = "El grafo ya es transitivamente cerrado. No se necesitan más pasos.";
+                    renderMatrix(finalPathMatrixContainer, appState.finalPathMatrix);
+                }
+            }
+
+            function renderNextStep() {
+                if (appState.currentStepIndex >= appState.pathMatrixSteps.length - 1) return;
+                appState.currentStepIndex++;
+                const step = appState.pathMatrixSteps[appState.currentStepIndex];
+                const processedPivots = appState.pathMatrixSteps.slice(0, appState.currentStepIndex + 1).map(s => s.pivot);
+                renderMatrix(pathMatrixStepsContainer, step.matrixAfter, {
+                    pivot: step.pivot,
+                    sourceRow: step.sourceRowIndex,
+                    destRow: step.destRowIndex,
+                    processedPivots: processedPivots,
+                }, step.matrixBefore);
+                stepExplanation.textContent = step.explanation;
+                if (appState.currentStepIndex === appState.pathMatrixSteps.length - 1) {
+                    renderMatrix(finalPathMatrixContainer, appState.finalPathMatrix);
+                    stepExplanation.textContent = "Cálculo de la matriz de caminos completado.";
+                }
+                updateUI();
+            }
+
+            function reorderAndIdentifyComponents() {
+                const finalMatrix = appState.finalPathMatrix;
+                const n = appState.n;
+                
+                const rowsInfo = finalMatrix.map((row, index) => ({
+                    originalIndex: index,
+                    onesCount: row.reduce((sum, val) => sum + val, 0),
+                    firstOneIndex: row.indexOf(1),
+                }));
+
+                rowsInfo.sort((a, b) => {
+                    if (b.onesCount !== a.onesCount) return b.onesCount - a.onesCount;
+                    return a.firstOneIndex - b.firstOneIndex;
+                });
+                
+                renderSortedRows(rowsInfo);
+
+                const newOrder = rowsInfo.map(info => info.originalIndex);
+                const newOrderLabels = newOrder.map(i => i + 1);
+
+                const reorderedMatrix = Array.from({ length: n }, () => Array(n).fill(0));
+                for (let i = 0; i < n; i++) {
+                    for (let j = 0; j < n; j++) {
+                        reorderedMatrix[i][j] = finalMatrix[newOrder[i]][newOrder[j]];
+                    }
+                }
+                
+                const components = [];
+                const visitedReorderedRows = new Set();
+                for (let i = 0; i < n; i++) {
+                    if (visitedReorderedRows.has(i)) continue;
+                    const currentComponent = [];
+                    const patternRow = reorderedMatrix[i].join('');
+                    for (let j = i; j < n; j++) {
+                        if (reorderedMatrix[j].join('') === patternRow) {
+                            currentComponent.push(newOrderLabels[j]);
+                            visitedReorderedRows.add(j);
+                        }
+                    }
+                    components.push(currentComponent.sort((a, b) => a - b));
+                }
+                
+                appState.connectedComponents = components;
+                appState.reorderedMatrixInfo = {
+                    matrix: reorderedMatrix,
+                    order: newOrderLabels,
+                    components: appState.connectedComponents,
+                };
+                
+                appState.graphMode = 'finished';
+                renderMatrix(reorderedPathMatrixContainer, appState.reorderedMatrixInfo.matrix, {}, null, appState.reorderedMatrixInfo.order);
+                renderGraph(componentsGraphContainer, appState.adjacencyMatrix, appState.connectedComponents);
+                renderFinalResults();
+                updateUI();
+            }
+            
+            function renderFinalResults() {
+                componentsCount.textContent = appState.connectedComponents.length;
+                componentsList.innerHTML = '';
+                appState.connectedComponents.forEach((component, index) => {
+                    const p = document.createElement('p');
+                    p.innerHTML = `<span class="font-semibold text-indigo-400">Componente ${index + 1}:</span> {${component.join(', ')}}`;
+                    componentsList.appendChild(p);
+                });
+            }
+
+
+            function renderSortedRows(rowsInfo) {
+                const table = document.createElement('table');
+                table.className = 'w-full text-center border-collapse';
+                const thead = table.createTHead();
+                thead.innerHTML = `<tr>
+                    <th class="p-2 border border-gray-600 bg-gray-700 font-semibold">Fila Original</th>
+                    <th class="p-2 border border-gray-600 bg-gray-700 font-semibold"># de 1's</th>
+                    <th class="p-2 border border-gray-600 bg-gray-700 font-semibold">Primer '1' en Col.</th>
+                </tr>`;
+                const tbody = table.createTBody();
+                rowsInfo.forEach(info => {
+                    const row = tbody.insertRow();
+                    row.innerHTML = `
+                        <td class="p-2 border border-gray-600 font-mono">${info.originalIndex + 1}</td>
+                        <td class="p-2 border border-gray-600 font-mono">${info.onesCount}</td>
+                        <td class="p-2 border border-gray-600 font-mono">${info.firstOneIndex !== -1 ? info.firstOneIndex + 1 : 'N/A'}</td>
+                    `;
+                });
+                sortedRowsContainer.innerHTML = '';
+                sortedRowsContainer.appendChild(table);
+            }
+
+            function renderMatrix(container, matrix, highlights = {}, matrixBefore = null, customHeaders = null) {
+                const n = matrix.length;
+                if (n === 0) { container.innerHTML = ''; return; }
+                const table = document.createElement('table');
+                table.className = 'w-full text-center border-collapse';
+                const thead = table.createTHead();
+                const headerRow = thead.insertRow();
+                headerRow.insertCell().className = 'p-2 border border-gray-600 bg-gray-700';
+                for (let i = 0; i < n; i++) {
+                    const th = document.createElement('th');
+                    th.className = 'p-2 border border-gray-600 bg-gray-700 font-semibold';
+                    th.textContent = customHeaders ? customHeaders[i] : i + 1;
+                    headerRow.appendChild(th);
+                }
+                const tbody = table.createTBody();
+                const processedSet = new Set((highlights.processedPivots || []).map(([r, c]) => `${r},${c}`));
+                
+                let componentBlocks = [];
+                if (container.id === 'reordered-path-matrix-container' && appState.reorderedMatrixInfo) {
+                    let currentIndex = 0;
+                    appState.reorderedMatrixInfo.components.forEach(comp => {
+                        componentBlocks.push({start: currentIndex, size: comp.length});
+                        currentIndex += comp.length;
+                    });
+                }
+
+                for (let i = 0; i < n; i++) {
+                    const row = tbody.insertRow();
+                    row.className = 'transition-colors duration-300';
+                    if (i === highlights.sourceRow) row.classList.add('source-row');
+                    if (i === highlights.destRow) row.classList.add('dest-row');
+                    const rowHeader = row.insertCell();
+                    rowHeader.className = 'p-2 border border-gray-600 bg-gray-700 font-semibold';
+                    rowHeader.textContent = customHeaders ? (customHeaders[i] || i + 1) : i + 1;
+                    for (let j = 0; j < n; j++) {
+                        const cell = row.insertCell();
+                        cell.className = 'p-2 border border-gray-600 font-mono';
+                        cell.textContent = matrix[i][j];
+
+                        componentBlocks.forEach((block, index) => {
+                            if(i >= block.start && i < block.start + block.size && j >= block.start && j < block.start + block.size) {
+                                cell.classList.add(`component-block-${index % 6}`);
+                            }
+                        });
+
+                        if (highlights.pivot && i === highlights.pivot[0] && j === highlights.pivot[1]) {
+                            cell.classList.add('pivot-cell');
+                        } else if (processedSet.has(`${i},${j}`)) {
+                            cell.classList.add('processed-cell');
+                        }
+                        if (matrixBefore && matrix[i][j] === 1 && matrixBefore[i][j] === 0) {
+                             cell.classList.add('new-one');
+                        }
+                    }
+                }
+                container.innerHTML = '';
+                container.appendChild(table);
+            }
+
+            function renderGraph(container, matrix, components = []) {
+                const n = matrix.length;
+                if (n === 0) { container.innerHTML = ''; return; }
+                const W = 500, H = 500;
+                const centerX = W / 2, centerY = H / 2;
+                const nodeRadius = Math.max(14, 26 - n);
+
+                const componentColors = ['#3b82f6', '#10b981', '#ef4444', '#f59e0b', '#8b5cf6', '#ec4899'];
+                const nodeColors = new Map();
+                const nodeToComponentMap = new Map();
+
+                if (components.length > 0) {
+                    components.forEach((component, i) => {
+                        const color = componentColors[i % componentColors.length];
+                        component.forEach(nodeId => {
+                            nodeColors.set(nodeId, color);
+                            nodeToComponentMap.set(nodeId, i);
+                        });
+                    });
+                }
+
+                let nodePositions = new Map();
+                
+                if (container.id === 'components-graph-container' && components.length > 0) {
+                    const numComponents = components.length;
+                    const mainRadius = numComponents > 1 ? W * 0.35 : 0;
+                    
+                    components.forEach((component, i) => {
+                        const angle = (i / numComponents) * 2 * Math.PI;
+                        const clusterCenterX = centerX + mainRadius * Math.cos(angle);
+                        const clusterCenterY = centerY + mainRadius * Math.sin(angle);
+                        
+                        const nodesInComponent = component.length;
+                        const subRadius = nodesInComponent > 1 ? Math.min(W * 0.12, 35 * Math.sqrt(nodesInComponent)) : 0;
+
+                        component.forEach((nodeId, j) => {
+                            const subAngle = (j / nodesInComponent) * 2 * Math.PI;
+                            const nodeX = clusterCenterX + subRadius * Math.cos(subAngle);
+                            const nodeY = clusterCenterY + subRadius * Math.sin(subAngle);
+                            nodePositions.set(nodeId, { x: nodeX, y: nodeY });
+                        });
+                    });
+                } else {
+                    const radius = W * 0.4;
+                    for (let i = 0; i < n; i++) {
+                        const angle = (i / n) * 2 * Math.PI - Math.PI / 2;
+                        nodePositions.set(i + 1, {
+                            x: centerX + radius * Math.cos(angle),
+                            y: centerY + radius * Math.sin(angle)
+                        });
+                    }
+                }
+
+                let svgContent = `<svg viewBox="0 0 ${W} ${H}" class="graph-svg">
+                    <defs>
+                        <marker id="arrowhead" markerWidth="5" markerHeight="3.5" refX="4.5" refY="1.75" orient="auto">
+                            <polygon points="0 0, 5 1.75, 0 3.5" fill="#6b7280" />
+                        </marker>
+                    </defs>`;
+                
+                for (let i = 0; i < n; i++) {
+                    for (let j = 0; j < n; j++) {
+                        if (matrix[i][j] === 1) {
+                            
+                            if (container.id === 'components-graph-container' && nodeToComponentMap.get(i + 1) !== nodeToComponentMap.get(j + 1)) {
+                                continue;
+                            }
+
+                            const fromNodePos = nodePositions.get(i + 1);
+                            const toNodePos = nodePositions.get(j + 1);
+                            const isBidirectional = matrix[j][i] === 1;
+
+                            const angle = Math.atan2(toNodePos.y - fromNodePos.y, toNodePos.x - fromNodePos.x);
+                            const endX = toNodePos.x - (nodeRadius + 4) * Math.cos(angle);
+                            const endY = toNodePos.y - (nodeRadius + 4) * Math.sin(angle);
+                            
+                            if (isBidirectional && i < j) {
+                                const midX = (fromNodePos.x + toNodePos.x) / 2;
+                                const midY = (fromNodePos.y + toNodePos.y) / 2;
+                                const dx = toNodePos.x - fromNodePos.x;
+                                const dy = toNodePos.y - fromNodePos.y;
+                                const offsetX = -dy * 0.15;
+                                const offsetY = dx * 0.15;
+
+                                const ctrl1X = midX + offsetX;
+                                const ctrl1Y = midY + offsetY;
+                                const ctrl2X = midX - offsetX;
+                                const ctrl2Y = midY - offsetY;
+
+                                svgContent += `<path class="graph-edge" d="M ${fromNodePos.x} ${fromNodePos.y} Q ${ctrl1X} ${ctrl1Y} ${endX} ${endY}" marker-end="url(#arrowhead)"></path>`;
+                                
+                                const backAngle = Math.atan2(fromNodePos.y - toNodePos.y, fromNodePos.x - toNodePos.x);
+                                const backEndX = fromNodePos.x - (nodeRadius + 4) * Math.cos(backAngle);
+                                const backEndY = fromNodePos.y - (nodeRadius + 4) * Math.sin(backAngle);
+
+                                svgContent += `<path class="graph-edge" d="M ${toNodePos.x} ${toNodePos.y} Q ${ctrl2X} ${ctrl2Y} ${backEndX} ${backEndY}" marker-end="url(#arrowhead)"></path>`;
+
+                            } else if (!isBidirectional) {
+                                const midX = (fromNodePos.x + toNodePos.x) / 2;
+                                const midY = (fromNodePos.y + toNodePos.y) / 2;
+                                const dx = toNodePos.x - fromNodePos.x;
+                                const dy = toNodePos.y - fromNodePos.y;
+                                const offsetX = -dy * 0.1;
+                                const offsetY = dx * 0.1;
+
+                                const ctrlX = midX + offsetX;
+                                const ctrlY = midY + offsetY;
+
+                                svgContent += `<path class="graph-edge" d="M ${fromNodePos.x} ${fromNodePos.y} Q ${ctrlX} ${ctrlY} ${endX} ${endY}" marker-end="url(#arrowhead)"></path>`;
+                            }
+                        }
+                    }
+                }
+
+                for(let i = 1; i <= n; i++){
+                    const node = nodePositions.get(i);
+                    const color = nodeColors.get(i) || '#6b7280';
+                    svgContent += `
+                        <g>
+                            <circle class="graph-node" cx="${node.x}" cy="${node.y}" r="${nodeRadius}" fill="${color}"></circle>
+                            <text class="graph-node-text" x="${node.x}" y="${node.y}">${i}</text>
+                        </g>
+                    `;
+                }
+
+                svgContent += `</svg>`;
+                container.innerHTML = svgContent;
+            }
+            
+            nodeCountInput.addEventListener('input', validateNodeCount);
+            randomGraphBtn.addEventListener('click', generateRandomGraph);
+            manualGraphBtn.addEventListener('click', setupManualGraph);
+            addEdgeBtn.addEventListener('click', handleAddEdge);
+            startAnalysisBtn.addEventListener('click', startAnalysis);
+            nextStepBtn.addEventListener('click', renderNextStep);
+            reorderBtn.addEventListener('click', reorderAndIdentifyComponents);
+            
+            updateUI();
+        });
+    </script>
+</body>
+</html>
+
